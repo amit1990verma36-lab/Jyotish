@@ -258,3 +258,76 @@ async function askAI(){
 </script>
 </body>
 </html>
+  return s+'</svg>';
+}
+
+/* ---------- Main ---------- */
+function build(){
+  const dob=$('dob').value,tob=$('tob').value,tz=+$('tz').value;
+  if(!dob||!tob||$('lat').value===''||$('lon').value==='')return alert('Date, time, lat aur lon zaroor bharo');
+  const lat=+$('lat').value,lon=+$('lon').value;
+  const [Y,Mo,Dd]=dob.split('-').map(Number),[h,mi]=tob.split(':').map(Number);
+  const jd=Date.UTC(Y,Mo-1,Dd,h,mi)/864e5+2440587.5-tz/24;
+  const ay=ayan(jd),lag=norm(ascTrop(jd,lat,lon)-ay),ls=Math.floor(lag/30);
+
+  const P=NAMES.map(n=>{
+    const sid=norm(trop(n,jd)-ay);
+    let retro=(n=='Rahu'||n=='Ketu');
+    if(['Mercury','Venus','Mars','Jupiter','Saturn'].includes(n)){
+      let dl=trop(n,jd+0.5)-trop(n,jd-0.5);dl=((dl+540)%360)-180;retro=dl<0;
+    }
+    return{n,sid,sign:Math.floor(sid/30),deg:sid%30,nk:Math.floor(sid/(360/27)),pada:Math.floor((sid%(360/27))/(360/108))+1,retro};
+  });
+  P.forEach(p=>p.house=(p.sign-ls+12)%12+1);
+
+  const moon=P[1],ds=dashas(moon.sid,jd),now=Date.now()/864e5+2440587.5;
+  const cur=ds.find(x=>now>=x.start&&now<x.end)||ds[0];
+  const ad=antar(cur).find(x=>now>=x.start&&now<x.end)||antar(cur)[0];
+
+  const rows=P.map(p=>`<tr><td>${p.n}${p.retro&&p.n!='Rahu'&&p.n!='Ketu'?' (R)':''}</td><td>${RASHI[p.sign]}</td><td>${fd(p.deg)}</td><td>${NAK[p.nk]}-${p.pada}</td><td>${p.house}</td></tr>`).join('');
+  const dRows=ds.map((x,i)=>`<tr><td>${x.lord}</td><td>${jdDate(i==0?jd:x.start)}</td><td>${jdDate(x.end)}</td></tr>`).join('');
+
+  const summary=`Naam: ${$('name').value||'-'}\nJanm: ${dob} ${tob} (UTC${tz>=0?'+':''}${tz}), lat ${lat}, lon ${lon}\nAyanamsa: Lahiri ${ay.toFixed(3)}\nLagna: ${RASHI[ls]} ${fd(lag%30)}\n`
+   +P.map(p=>`${p.n}: ${RASHI[p.sign]} ${fd(p.deg)}, ${NAK[p.nk]} pada ${p.pada}, house ${p.house}${p.retro?' (retro)':''}`).join('\n')
+   +`\nVimshottari: Mahadasha ${cur.lord} (${jdDate(Math.max(cur.start,jd))} se ${jdDate(cur.end)}), Antardasha ${ad.lord} (${jdDate(ad.start)} se ${jdDate(ad.end)})`;
+  CH={summary};
+
+  $('out').innerHTML=`
+  <div class="card"><h3>${esc($('name').value||'Aapki')} Kundli</h3>
+   ${chartSVG(ls,P)}
+   <small>North Indian style, whole-sign houses. La = Lagna, * = vakri. Number = rashi (1=Mesha).</small></div>
+  <div class="card"><h3>Grah sthiti (Nirayana / Lahiri)</h3>
+   <p>Lagna: <b>${RASHI[ls]} ${fd(lag%30)}</b></p>
+   <div style="overflow-x:auto"><table><tr><th>Grah</th><th>Rashi</th><th>Ansh</th><th>Nakshatra-Pada</th><th>Bhav</th></tr>${rows}</table></div></div>
+  <div class="card"><h3>Vimshottari Dasha</h3>
+   <p>Abhi: <b>${cur.lord}</b> mahadasha / <b>${ad.lord}</b> antardasha</p>
+   <table><tr><th>Mahadasha</th><th>Shuru</th><th>Khatam</th></tr>${dRows}</table></div>
+  <div class="card"><h3>Basic reading</h3>
+   <p><b>Lagna (${RASHI[ls]}):</b> ${TRAIT[ls]}.</p>
+   <p><b>Chandra rashi (${RASHI[moon.sign]}), ${NAK[moon.nk]}:</b> ${TRAIT[moon.sign]}.</p>
+   <p><b>Chal rahi ${cur.lord} dasha:</b> ${DTXT[cur.lord]}.</p>
+   <p><b>Antardasha ${ad.lord}:</b> ${DTXT[ad.lord]}.</p>
+   <small>Ye general traits hain, kisi ek vyakti ki pakki bhavishyavani nahi.</small></div>
+  <div class="card"><h3>🤖 AI Jyotish reading</h3>
+   <label>Anthropic API key (sirf aapke browser mein use hogi)</label>
+   <input id="key" type="password" placeholder="sk-ant-...">
+   <button onclick="askAI()">AI se detailed reading lo</button>
+   <div id="ai"></div></div>`;
+}
+
+async function askAI(){
+  const key=$('key').value.trim();if(!key)return alert('API key daalo');
+  $('ai').textContent='AI kundli padh raha hai...';
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+      headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:MODEL,max_tokens:1500,
+        system:'Tum ek anubhavi Vedic jyotishi ho. Sirf diye gaye chart data ke basis par Hinglish mein reading do: personality, career, rishte, health tendencies, aur chal rahi dasha ka asar. Data mein jo nahi hai wo mat banao. Bhasha sahaj rakho, darane wali ya pakki bhavishyavani wali baatein mat karo, aur ant mein 1 line ka reminder do ki ye guidance hai.',
+        messages:[{role:'user',content:CH.summary}]})});
+    const j=await r.json();
+    $('ai').textContent=j.content?j.content.map(c=>c.text||'').join(''):JSON.stringify(j,null,2);
+  }catch(e){$('ai').textContent='Error: '+e.message;}
+}
+</script>
+</body>
+</html>
