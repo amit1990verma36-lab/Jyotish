@@ -7,7 +7,7 @@ const MODEL='claude-sonnet-5-5';
 
 // 👉 अपना व्हाट्सऐप नंबर देश कोड के साथ लिखें (+ या खाली जगह के बिना), जैसे '919876543210'
 // ध्यान: केवल XXXXXXXXXX हटाकर नंबर लिखें; दोनों ओर के ' चिह्न रहने दें।
-const WA_NUMBER='91XXXXXXXXXX';
+const WA_NUMBER='919131133132';
 
 let KD=null,CHART='north',_tt;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
