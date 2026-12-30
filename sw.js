@@ -1,4 +1,4 @@
-const CACHE='aijyotish-v2';
+const CACHE='aijyotish-v3';
 const FILES=['./','./index.html','./jyotish.js','./app.js','./manifest.json','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install',e=>{
